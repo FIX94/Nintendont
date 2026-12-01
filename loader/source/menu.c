@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "../../common/include/CommonConfigStrings.h"
 #include "ff_utf8.h"
 #include "ShowGameInfo.h"
+#include "cover.h"
 
 // Dark gray for grayed-out menu items.
 #define DARK_GRAY 0x666666FF
@@ -550,6 +551,7 @@ typedef struct _MenuCtx
 
 		bool canBeBooted;	// Selected game is bootable.
 		bool canShowInfo;	// Can show information for the selected game.
+		bool showCovers;	// <dev>:/covers/ exists; show cover art.
 	} games;
 
 	// Settings menu.
@@ -751,6 +753,10 @@ static bool UpdateGameSelectMenu(MenuCtx *ctx)
 			gamesToPrint = ctx->games.listMax;
 		}
 
+		// Game name width. When cover art is shown, the list is
+		// narrowed to leave room for the cover on the right.
+		const int nameWidth = (ctx->games.showCovers ? 36 : 50);
+
 		for (i = 0; i < gamesToPrint; ++i, gamelist_y += 20, gi++)
 		{
 			// FIXME: Print all 64 characters of the game name?
@@ -765,16 +771,16 @@ static bool UpdateGameSelectMenu(MenuCtx *ctx)
 			{
 				// Disc 1.
 				PrintFormat(DEFAULT_SIZE, color, MENU_POS_X, gamelist_y,
-					    "%50.50s [%.6s]%s",
-					    gi->Name, gi->ID,
+					    "%*.*s [%.6s]%s",
+					    nameWidth, nameWidth, gi->Name, gi->ID,
 					    i == ctx->games.posX ? ARROW_LEFT : " ");
 			}
 			else
 			{
 				// Disc 2 or higher.
 				PrintFormat(DEFAULT_SIZE, color, MENU_POS_X, gamelist_y,
-					    "%46.46s (%d) [%.6s]%s",
-					    gi->Name, discNumber+1, gi->ID,
+					    "%*.*s (%d) [%.6s]%s",
+					    nameWidth-4, nameWidth-4, gi->Name, discNumber+1, gi->ID,
 					    i == ctx->games.posX ? ARROW_LEFT : " ");
 			}
 		}
@@ -783,6 +789,12 @@ static bool UpdateGameSelectMenu(MenuCtx *ctx)
 			&& (ctx->games.scrollX + ctx->games.posX) < ctx->games.gamecount)
 		{
 			ctx->games.canBeBooted = true;
+
+			// Draw the cover of the selected game.
+			if (ctx->games.showCovers) {
+				Cover_Draw(ctx->games.gi[ctx->games.scrollX + ctx->games.posX].ID);
+			}
+
 			// Can we show information for the selected title?
 			if (IsWiiU() && !isWiiVC) {
 				// Can show information for all games on WiiU
@@ -1765,6 +1777,9 @@ static int SelectGame(void)
 	ctx.games.gi = gi;
 	ctx.games.gamecount = gamecount;
 
+	// Show cover art only if the covers directory exists.
+	ctx.games.showCovers = (devState != DEV_NO_OPEN) && Cover_DirExists();
+
 	// Set the default game to the game that's currently set
 	// in the configuration.
 	u32 i;
@@ -1880,6 +1895,9 @@ static int SelectGame(void)
 		memcpy(&(ncfg->GameID), gi[SelectedGame].ID, 4);
 		DCFlushRange((void*)ncfg, sizeof(NIN_CFG));
 	}
+	// Free the cached cover texture.
+	Cover_Free();
+
 	// Free allocated memory in the game list.
 	for (i = 0; i < gamecount; ++i)
 	{
