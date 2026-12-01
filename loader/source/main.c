@@ -1145,6 +1145,7 @@ int main(int argc, char **argv)
 	void *iplbuf = NULL;
 	bool useipl = false;
 	bool useipltri = false;
+	bool palIplWiiUFix = false;
 
 	if (!(ncfg->Config & (NIN_CFG_SKIP_IPL)))
 	{
@@ -1166,9 +1167,9 @@ int main(int argc, char **argv)
 					break;
 
 				case BI2_REGION_PAL:
-					// FIXME: PAL IPL is broken on Wii U.
-					if (!IsWiiU())
-						snprintf(iplchar, sizeof(iplchar), "%s:/iplpal.bin", GetRootDevice());
+					// On Wii U, PAL 1.0 / 1.2 are patched in RAM (see ipl.c);
+					// other revisions are rejected below.
+					snprintf(iplchar, sizeof(iplchar), "%s:/iplpal.bin", GetRootDevice());
 					break;
 			}
 
@@ -1184,6 +1185,20 @@ int main(int argc, char **argv)
 					useipl = (read == GCN_IPL_SIZE);
 				}
 				f_close(&f);
+			}
+
+			// The PAL IPL breaks the picture on Wii U unless it is patched,
+			// so only use it if it is a known revision.
+			if (useipl && BI2region == BI2_REGION_PAL && IsWiiU())
+			{
+				if (ipl_get_pal_rev(iplbuf) != IPL_PAL_REV_UNKNOWN)
+					palIplWiiUFix = true;
+				else
+				{
+					free(iplbuf);
+					iplbuf = NULL;
+					useipl = false;
+				}
 			}
 		}
 		else
@@ -1654,7 +1669,7 @@ int main(int argc, char **argv)
 	write32(0x0d000004,0x22);
 	if(useipl)
 	{
-		load_ipl(iplbuf);
+		load_ipl(iplbuf, palIplWiiUFix);
 		*(vu32*)0xD3003420 = 0x5DEA;
 		while(*(vu32*)0xD3003420 == 0x5DEA) ;
 		/* Patches */
