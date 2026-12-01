@@ -1,0 +1,36 @@
+name: Build Nintendont
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  # Docker image with devkitPPC + devkitARM. If the build fails with
+  # toolchain errors, try another image here (see notes in README).
+  DEVKIT_IMAGE: nikhilnarayana/devkitpro-slippi:7
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Remove prebuilt loader.dol (so a failed build can't be uploaded by mistake)
+        run: rm -f loader/loader.dol
+
+      - name: Build with devkitPro
+        run: |
+          docker run --volume="$PWD":/work --workdir=/work "$DEVKIT_IMAGE" make forced
+
+      - name: Check build output
+        run: |
+          ls -l loader/loader.dol
+          mkdir -p dist/apps/Nintendont
+          cp loader/loader.dol dist/apps/Nintendont/boot.dol
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nintendont-boot
+          path: dist/
